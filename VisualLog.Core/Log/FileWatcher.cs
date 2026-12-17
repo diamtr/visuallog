@@ -60,7 +60,8 @@ namespace VisualLog.Core
       this.timer.Elapsed += this.FileSizeControl;
       this.ticksLimit = ticksLimit;
       this.timer.Enabled = true;
-      Task.Run(() => { Thread.Sleep(ticksLimit > 0 ? ticksLimit * this.watchInterval : int.MaxValue); }).Wait();
+      // Blocks the calling thread as before, without taking one more thread pool thread for it
+      Thread.Sleep(ticksLimit > 0 ? ticksLimit * this.watchInterval : int.MaxValue);
     }
 
     public void StopWatch()

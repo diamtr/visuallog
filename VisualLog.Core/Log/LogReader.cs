@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace VisualLog.Core
@@ -39,14 +40,19 @@ namespace VisualLog.Core
       this.Encoding = encoding;
     }
 
-    public void ReadAndSubscribeUpdates()
+    /// <summary>
+    /// Reads the file from the start, then watches it for new lines.
+    /// Cancelled - stops reading and does not watch.
+    /// </summary>
+    public void ReadAndSubscribeUpdates(CancellationToken cancellationToken = default)
     {
       this.ReadingInProcess = true;
       this.ReadedBytesCount = 0;
       try
       {
-        this.ReadFromOffset(0);
-        this.SubscribeUpdates();
+        this.ReadFromOffset(0, cancellationToken);
+        if (!cancellationToken.IsCancellationRequested)
+          this.SubscribeUpdates();
       }
       catch (Exception ex)
       {
@@ -61,14 +67,16 @@ namespace VisualLog.Core
     public void SubscribeUpdates()
     {
       var fileInfo = new FileInfo(this.Path);
-      Task.Run(() =>
+      // The watcher blocks its thread for the whole life of the log: a dedicated thread,
+      // so that opened logs do not starve the thread pool
+      Task.Factory.StartNew(() =>
       {
         using (var fileWatcher = new FileWatcher(fileInfo))
         {
           fileWatcher.FileSizeChanged += this.ReadUpdates;
           fileWatcher.StartWatch();
         }
-      });
+      }, TaskCreationOptions.LongRunning);
     }
 
     public void ReadUpdates()
@@ -91,7 +99,7 @@ namespace VisualLog.Core
       }
     }
 
-    public void ReadFromOffset(long offset)
+    public void ReadFromOffset(long offset, CancellationToken cancellationToken = default)
     {
       using (var fileStream = new FileStream(this.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
       using (var streamReader = new StreamReader(fileStream, this.Encoding))
@@ -99,6 +107,8 @@ namespace VisualLog.Core
         streamReader.BaseStream.Seek(offset, SeekOrigin.Begin);
         while (streamReader.Peek() >= 0)
         {
+          if (cancellationToken.IsCancellationRequested)
+            return;
           var line = streamReader.ReadLine();
           if (string.IsNullOrEmpty(line))
             continue;

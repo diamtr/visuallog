@@ -74,6 +74,48 @@ namespace VisualLog.Desktop.LogManager
     }
   }
 
+  /// <summary>
+  /// The line of the current search result: a faint band across the whole width of the view. It is drawn in the coordinates of the view, not of the text, so it stays
+  /// in sight however far the log is scrolled to the side.
+  /// </summary>
+  internal sealed class CurrentResultLineRenderer : IBackgroundRenderer
+  {
+    private static readonly Brush BandBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x14, 0x0F, 0x6C, 0xBD)));
+
+    private readonly Func<int> currentLineNumber;
+
+    /// <param name="currentLineNumber">1-based line of the current search result, 0 - none.</param>
+    public CurrentResultLineRenderer(Func<int> currentLineNumber)
+    {
+      this.currentLineNumber = currentLineNumber;
+    }
+
+    public KnownLayer Layer => KnownLayer.Background;
+
+    public void Draw(TextView textView, DrawingContext drawingContext)
+    {
+      var lineNumber = this.currentLineNumber();
+      if (lineNumber < 1 || !textView.VisualLinesValid)
+        return;
+      foreach (var visualLine in textView.VisualLines)
+      {
+        if (visualLine.FirstDocumentLine.LineNumber != lineNumber)
+          continue;
+        var top = Math.Round(visualLine.VisualTop - textView.ScrollOffset.Y);
+        var height = Math.Round(visualLine.Height);
+        var width = textView.ActualWidth;
+        drawingContext.DrawRectangle(BandBrush, null, new Rect(0, top, width, height));
+        return;
+      }
+    }
+
+    private static Brush Freeze(Brush brush)
+    {
+      brush.Freeze();
+      return brush;
+    }
+  }
+
   /// <summary>Marks the search matches in the visible lines; the matches of the current result stand out.</summary>
   internal sealed class SearchMatchRenderer : IBackgroundRenderer
   {

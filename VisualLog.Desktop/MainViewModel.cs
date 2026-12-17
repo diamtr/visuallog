@@ -110,9 +110,10 @@ namespace VisualLog.Desktop
           logViewModel.Display = this.Display;
           logViewModel.CloseRequested += this.OnLogCloseRequested;
           logViewModel.ShowRequested += this.OnLogShowRequested;
-          logViewModel.ReadLog();
           logViewModel.FollowTail();
+          // The tab appears at once; the file is read in the background and its lines are shown as they come
           this.Logs.Add(logViewModel);
+          _ = logViewModel.ReadLogAsync();
           log.Debug($"Open: added to opened logs, {this.Logs.Count} opened");
         }
         this.DashboardViewModel?.RememberLog(logViewModel);

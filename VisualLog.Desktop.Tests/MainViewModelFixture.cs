@@ -219,6 +219,9 @@ namespace VisualLog.Desktop.Tests
       Assert.That(mvm.Logs.Count, Is.EqualTo(1));
       var log = mvm.Logs.First();
       Assert.That(log.DisplayName, Is.EqualTo("simpletest.log"));
+      // The file is read in the background
+      LogViewModelFixture.WaitLoaded(log);
+      Assert.That(log.IsLoading, Is.False);
       Assert.That(log.LogMessages, Is.Not.Empty);
       Assert.That(log.LogMessages.Count, Is.EqualTo(3));
       Assert.That(mvm.LogManagerViewModel.ActiveLog, Is.Not.Null);

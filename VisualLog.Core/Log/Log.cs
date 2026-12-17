@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace VisualLog.Core
 {
@@ -48,18 +49,30 @@ namespace VisualLog.Core
 
     #region Reading
 
-    public void Read()
+    /// <summary>
+    /// Reads the file and then watches it for new lines. May run on a background thread:
+    /// <see cref="MessageCatched"/> is raised on the reading thread.
+    /// </summary>
+    public void Read(CancellationToken cancellationToken = default)
     {
       this.reader.LineReaded += this.CatchMessage;
-      this.reader.ReadAndSubscribeUpdates();
+      this.reader.ReadAndSubscribeUpdates(cancellationToken);
     }
 
     public void CatchMessage(string s)
     {
       var message = new Message(s);
       message.Read();
-      this.Messages.Add(message);
+      lock (this.Messages)
+        this.Messages.Add(message);
       this.messageCatched?.Invoke(message);
+    }
+
+    /// <summary>Copy of the messages read so far; safe while the log is being read on another thread.</summary>
+    public List<Message> GetMessagesSnapshot()
+    {
+      lock (this.Messages)
+        return new List<Message>(this.Messages);
     }
 
     #endregion

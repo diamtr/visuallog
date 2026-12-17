@@ -75,6 +75,9 @@ namespace VisualLog.Desktop.LogManager
       var textView = area.TextView;
       textView.LineTransformers.Add(new LineStyleColorizer(this.StyleOfLine));
       textView.BackgroundRenderers.Add(new LineBackgroundRenderer(this.StyleOfLine));
+      // Over the background of the rules, under the matches
+      textView.BackgroundRenderers.Add(new CurrentResultLineRenderer(
+        () => this.actualViewModel?.SearchViewModel?.CurrentLineNumber ?? 0));
       textView.BackgroundRenderers.Add(new SearchMatchRenderer(
         () => this.actualViewModel?.SearchViewModel?.SearchEntries,
         () => this.actualViewModel?.SearchViewModel?.CurrentEntry?.SearchEntry));
@@ -280,7 +283,7 @@ namespace VisualLog.Desktop.LogManager
       this.LogEditor.SelectAll();
     }
 
-    private static string Shorten(string text, int maxLength)
+    internal static string Shorten(string text, int maxLength)
     {
       return text.Length <= maxLength ? text : text.Substring(0, maxLength - 1) + "…";
     }

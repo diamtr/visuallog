@@ -171,6 +171,29 @@
                                 CurrentLineNumber="{Binding SearchViewModel.CurrentLineNumber}"
                                 MarkerBrush="{StaticResource SearchMarkerBrush}"
                                 CurrentMarkerBrush="{StaticResource AccentBrush}"/>
+
+          <!-- While the file is read in the background: its lines are shown as they come -->
+          <Border HorizontalAlignment="Center"
+                  VerticalAlignment="Top"
+                  Margin="0,12,0,0"
+                  Padding="12,6,14,6"
+                  CornerRadius="14"
+                  Background="{StaticResource CardBrush}"
+                  BorderBrush="{StaticResource CardBorderBrush}"
+                  BorderThickness="1"
+                  IsHitTestVisible="False"
+                  TextBlock.FontFamily="{StaticResource UiFont}"
+                  Visibility="{Binding IsLoading, Converter={StaticResource VisibilityBoolConverter}}">
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="12" ShadowDepth="2" Direction="270" Opacity="0.12"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+              <Ellipse Style="{StaticResource LoadingSpinner}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding LogMessages.Count, StringFormat='Loading...  {0:N0} lines'}"
+                         Foreground="{StaticResource TextSecondaryBrush}"
+                         VerticalAlignment="Center"/>
+            </StackPanel>
+          </Border>
         </Grid>
 
         <GridSplitter Grid.Row="1"

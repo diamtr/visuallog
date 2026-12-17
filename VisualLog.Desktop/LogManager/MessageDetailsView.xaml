@@ -27,6 +27,10 @@
         <MenuItem Header="Copy" InputGestureText="Ctrl+C"
                   Command="ApplicationCommands.Copy"
                   CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <!-- Header: set when the menu opens, shows the selected text -->
+        <MenuItem InputGestureText="Ctrl+F"
+                  Command="{x:Static logmgr:MessageDetailsView.SearchSelectionCommand}"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
         <Separator/>
         <MenuItem Header="Select all" InputGestureText="Ctrl+A"
                   Command="ApplicationCommands.SelectAll"
@@ -90,6 +94,10 @@
       <ContextMenu x:Key="NodeContextMenu" x:Shared="False">
         <MenuItem Header="Copy selected text" InputGestureText="Ctrl+C"
                   Command="ApplicationCommands.Copy"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <!-- Header: set when the menu opens, shows the selected text -->
+        <MenuItem InputGestureText="Ctrl+F"
+                  Command="{x:Static logmgr:MessageDetailsView.SearchSelectionCommand}"
                   CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
         <Separator/>
         <MenuItem Header="Copy value" Command="{Binding CopyValueCommand}"/>
@@ -245,6 +253,8 @@
 
   <UserControl.InputBindings>
     <KeyBinding Gesture="Esc" Command="{Binding CloseCommand}"/>
+    <!-- With text selected in the details; otherwise Ctrl+F goes on to the log view -->
+    <KeyBinding Gesture="Ctrl+F" Command="{x:Static logmgr:MessageDetailsView.SearchSelectionCommand}" CommandParameter="focus"/>
   </UserControl.InputBindings>
 
   <Grid Background="{StaticResource CardBrush}" TextBlock.FontFamily="{StaticResource UiFont}">

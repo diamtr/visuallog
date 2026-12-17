@@ -47,6 +47,101 @@ namespace VisualLog.Desktop.Tests
     }
 
     [Test]
+    public void OpenBigLogsInBackground()
+    {
+      const int lineCount = 200000;
+      var paths = new[] { TempLog("big1"), TempLog("big2") };
+      foreach (var path in paths)
+        File.WriteAllLines(path, System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(1, lineCount), x => $"2026-12-17 10:00:00.000 INFO line {x} of a big log"));
+      try
+      {
+        RunInWindow((mvm, view) =>
+        {
+          var watch = System.Diagnostics.Stopwatch.StartNew();
+          mvm.OpenAndShow(paths);
+          // The tabs are there at once, the files are still being read
+          Assert.That(watch.ElapsedMilliseconds, Is.LessThan(1000));
+          Assert.That(mvm.Logs.Count, Is.EqualTo(2));
+          Assert.That(mvm.Logs, Has.Some.Matches<LogManager.LogViewModel>(x => x.IsLoading));
+
+          // The view thread is not blocked while loading: its operations keep running
+          var end = DateTime.Now.AddSeconds(30);
+          var longestGapMs = 0L;
+          var tick = System.Diagnostics.Stopwatch.StartNew();
+          while (System.Linq.Enumerable.Any(mvm.Logs, x => x.IsLoading) && DateTime.Now < end)
+          {
+            Pump(20);
+            longestGapMs = Math.Max(longestGapMs, tick.ElapsedMilliseconds);            tick.Restart();
+          }
+          log.Info($"Big logs loaded in {watch.ElapsedMilliseconds} ms, longest UI stall {longestGapMs} ms");
+          Assert.That(mvm.Logs, Has.None.Matches<LogManager.LogViewModel>(x => x.IsLoading));
+          Assert.That(longestGapMs, Is.LessThan(1000));
+          foreach (var logVm in mvm.Logs)
+            Assert.That(logVm.LogMessages.Count, Is.EqualTo(lineCount));
+
+          Pump(300);
+          var editor = FindDescendant<TextEditor>(view, x => x.IsVisible);
+          Assert.That(editor.Document.LineCount, Is.EqualTo(lineCount));
+        });
+      }
+      finally
+      {
+        foreach (var path in paths)
+          try { File.Delete(path); } catch { }
+      }
+    }
+
+    [Test]
+    public void OpenGrowingLogsInBackground()
+    {
+      const int lineCount = 100000;
+      var paths = new[] { TempLog("grow1"), TempLog("grow2") };
+      foreach (var path in paths)
+        File.WriteAllLines(path, System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(1, lineCount), x => $"2026-12-17 10:00:00.000 INFO line {x} of a growing log"));
+      using var stop = new CancellationTokenSource();
+      // The logs are being written while they are loaded, as logs of a running service
+      var writer = System.Threading.Tasks.Task.Run(() =>
+      {
+        var n = 0;
+        while (!stop.IsCancellationRequested)
+        {
+          foreach (var path in paths)
+            using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+            using (var w = new StreamWriter(stream))
+              for (var i = 0; i < 20; i++)
+                w.WriteLine($"2026-12-17 10:00:01.000 INFO appended {++n}");
+          Thread.Sleep(10);
+        }
+      });
+      try
+      {
+        RunInWindow((mvm, view) =>
+        {
+          var watch = System.Diagnostics.Stopwatch.StartNew();
+          mvm.OpenAndShow(paths);
+          var end = DateTime.Now.AddSeconds(30);
+          while (System.Linq.Enumerable.Any(mvm.Logs, x => x.IsLoading) && DateTime.Now < end)
+            Pump(20);
+          log.Info($"Growing logs loaded in {watch.ElapsedMilliseconds} ms: " +
+                   string.Join(", ", System.Linq.Enumerable.Select(mvm.Logs, x => $"{x.LogMessages.Count} lines, loading {x.IsLoading}")));
+          Assert.That(mvm.Logs, Has.None.Matches<LogManager.LogViewModel>(x => x.IsLoading));
+          foreach (var logVm in mvm.Logs)
+            Assert.That(logVm.LogMessages.Count, Is.GreaterThan(lineCount));
+        });
+      }
+      finally
+      {
+        stop.Cancel();
+        writer.Wait();
+        foreach (var path in paths)
+          try { File.Delete(path); } catch { }
+      }
+    }
+
+    private static string TempLog(string name) =>
+      Path.Combine(Path.GetTempPath(), $"visuallog_{name}_{Guid.NewGuid():N}.log");
+
+    [Test]
     public void LogAsTextSelectionSearch()
     {
       RunInWindow((mvm, view) =>

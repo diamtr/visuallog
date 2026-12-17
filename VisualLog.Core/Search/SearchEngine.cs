@@ -13,7 +13,8 @@ namespace VisualLog.Core.Search
       if (log == null)
         return new SearchResponse();
 
-      var response = Search(log.Messages, request);
+      // The log may still be read (or followed) on another thread
+      var response = Search(log.GetMessagesSnapshot(), request);
       response.LogPath = log.SourceFilePath;
       return response;
     }
