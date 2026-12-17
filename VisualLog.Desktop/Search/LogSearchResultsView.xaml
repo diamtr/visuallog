@@ -1,57 +1,125 @@
 ﻿<UserControl x:Class="VisualLog.Desktop.Search.LogSearchResultsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:root="clr-namespace:VisualLog.Desktop"
              xmlns:local="clr-namespace:VisualLog.Desktop.Search"
-             xmlns:conv="clr-namespace:VisualLog.Desktop.Converters"
-             xmlns:logmngr="clr-namespace:VisualLog.Desktop.LogManager"
-             mc:Ignorable="d" 
-             d:DesignHeight="250" d:DesignWidth="450" d:Background="White">
-
+             xmlns:logmgr="clr-namespace:VisualLog.Desktop.LogManager"
+             mc:Ignorable="d"
+             d:DesignHeight="250" d:DesignWidth="700" d:Background="White"
+             d:DataContext="{d:DesignInstance Type=local:LogSearchResultsViewModel}">
+  <!-- Found lines of one log: a header that folds them, then the lines as in the results panel of a log -->
   <UserControl.Resources>
     <ResourceDictionary>
-      
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="../Styles.xaml"/>
       </ResourceDictionary.MergedDictionaries>
-      
-      <conv:VisibilityBoolConverter x:Key="VisibilityBoolConverter" />
-
-      <DataTemplate DataType="{x:Type logmngr:SearchEntryViewModel}">
-        <logmngr:SearchEntryView/>
-      </DataTemplate>
-      
+      <root:VisibilityBoolConverter x:Key="VisibilityBoolConverter"/>
     </ResourceDictionary>
   </UserControl.Resources>
 
-  <Grid>
-    
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="*"/>
-    </Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,10">
 
-    <Grid Grid.Row="0" Visibility="{Binding ShowHeader, Converter={StaticResource VisibilityBoolConverter}}">
-      
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="*"/>
-      </Grid.ColumnDefinitions>
+    <!-- Header -->
+    <ToggleButton IsChecked="{Binding IsExpanded}"
+                  ToolTip="{Binding LogPath}"
+                  Focusable="False"
+                  Cursor="Hand">
+      <ToggleButton.Template>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="4,5,8,5">
+            <DockPanel LastChildFill="True">
+              <TextBlock x:Name="Chevron"
+                         DockPanel.Dock="Left"
+                         Text="&#xE76C;"
+                         FontFamily="{StaticResource IconFont}"
+                         FontSize="10"
+                         Width="16"
+                         VerticalAlignment="Center"
+                         Foreground="{StaticResource TextSecondaryBrush}"/>
+              <TextBlock DockPanel.Dock="Left"
+                         Text="&#xE8A5;"
+                         FontFamily="{StaticResource IconFont}"
+                         FontSize="13"
+                         Margin="2,0,8,0"
+                         VerticalAlignment="Center"
+                         Foreground="{StaticResource TextSecondaryBrush}"/>
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding CountText}"
+                         FontSize="12"
+                         Margin="12,0,0,0"
+                         VerticalAlignment="Center"
+                         Foreground="{StaticResource TextSecondaryBrush}"/>
+              <TextBlock Text="{Binding Title}"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Chevron" Property="Text" Value="&#xE70D;"/>
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource RowHoverBrush}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </ToggleButton.Template>
+    </ToggleButton>
 
-      <ToggleButton x:Name="ShowEntriesToggleButton" Grid.Column="0"
-                    Content="show"
-                    IsChecked="{Binding ShowEntries}"
-                    Style="{StaticResource OptionToggleButton}"/>
-      <TextBlock Grid.Column="1" Text="{Binding LogViewModel.LogPath}"/>
-      
-    </Grid>
+    <!-- Found lines -->
+    <ListView x:Name="EntriesList"
+              Margin="16,2,0,0"
+              MaxHeight="320"
+              Grid.IsSharedSizeScope="True"
+              ItemsSource="{Binding SearchEntries}"
+              SelectionMode="Single"
+              BorderThickness="0"
+              Background="Transparent"
+              ItemContainerStyle="{StaticResource SearchResultItem}"
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+              VirtualizingPanel.IsVirtualizing="True"
+              VirtualizingPanel.VirtualizationMode="Recycling"
+              VirtualizingPanel.ScrollUnit="Pixel"
+              MouseDoubleClick="EntriesList_MouseDoubleClick"
+              Visibility="{Binding IsExpanded, Converter={StaticResource VisibilityBoolConverter}}">
+      <ListView.InputBindings>
+        <KeyBinding Key="Enter"
+                    Command="{Binding OpenEntryCommand}"
+                    CommandParameter="{Binding SelectedItem, ElementName=EntriesList}"/>
+      </ListView.InputBindings>
+      <ListView.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="Open in log"
+                    InputGestureText="Enter"
+                    Command="{Binding OpenEntryCommand}"
+                    CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        </ContextMenu>
+      </ListView.ContextMenu>
+      <ListView.ItemTemplate>
+        <DataTemplate DataType="{x:Type logmgr:SearchEntryViewModel}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" SharedSizeGroup="LineNumber"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="{Binding SearchEntry.LineNumber}"
+                       FontFamily="{StaticResource LogFont}"
+                       FontSize="{StaticResource LogFontSize}"
+                       TextOptions.TextFormattingMode="Display"
+                       Foreground="{StaticResource TextTertiaryBrush}"
+                       TextAlignment="Right"
+                       MinWidth="40"
+                       Margin="4,0,12,0"
+                       VerticalAlignment="Center"/>
+            <logmgr:SearchEntryView Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0"/>
+          </Grid>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+  </StackPanel>
 
-    <Grid Grid.Row="1" Visibility="{Binding IsChecked, ElementName=ShowEntriesToggleButton, Converter={StaticResource VisibilityBoolConverter}}">
-      <ListView ItemsSource="{Binding SearchEntries}"
-                MaxHeight="400"/>
-    </Grid>
-    
-  </Grid>
-  
 </UserControl>

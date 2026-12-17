@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 
 namespace VisualLog.Core.Search
@@ -8,13 +7,13 @@ namespace VisualLog.Core.Search
   {
     private const int CancellationCheckInterval = 4096;
 
-    public static SearchResponse Search(Log log, SearchRequest request)
+    public static SearchResponse Search(Log log, SearchQuery query)
     {
       if (log == null)
         return new SearchResponse();
 
       // The log may still be read (or followed) on another thread
-      var response = Search(log.GetMessagesSnapshot(), request);
+      var response = Search(log.GetMessagesSnapshot(), query);
       response.LogPath = log.SourceFilePath;
       return response;
     }
@@ -24,12 +23,12 @@ namespace VisualLog.Core.Search
     /// null messages are skipped. Only reads the list, so it can run on a background thread
     /// as long as the list is not modified concurrently.
     /// </summary>
-    public static SearchResponse Search(IReadOnlyList<Message> messages, SearchRequest request, CancellationToken cancellationToken = default)
+    public static SearchResponse Search(IReadOnlyList<Message> messages, SearchQuery query, CancellationToken cancellationToken = default)
     {
       cancellationToken.ThrowIfCancellationRequested();
 
       var response = new SearchResponse();
-      if (messages == null || request == null)
+      if (messages == null || query?.Root == null)
         return response;
 
       var messagesCount = messages.Count;
@@ -42,7 +41,7 @@ namespace VisualLog.Core.Search
         if (message == null)
           continue;
 
-        var entry = Search(message, request);
+        var entry = Search(message, query);
         if (entry == null)
           continue;
         entry.LineNumber = index + 1;
@@ -52,30 +51,17 @@ namespace VisualLog.Core.Search
       return response;
     }
 
-    public static SearchEntry Search(Message message, SearchRequest request)
+    /// <summary>
+    /// The entry of a matching message with its highlights, otherwise null.
+    /// A message matched only through NOT has no highlights.
+    /// </summary>
+    public static SearchEntry Search(Message message, SearchQuery query)
     {
-      if (message == null || request == null)
+      if (message == null || query == null || !query.IsMatch(message.RawValue))
         return null;
 
       var entry = new SearchEntry(message);
-      foreach (var statement in request.Statements)
-      {
-        entry.Matches.AddRange(statement.GetMatches(message)
-          .Where(x => x.Success)
-          .Select(x => new MatchEntry() { Index = x.Index, Length = x.Length }));
-      }
-
-      if (entry.Matches.Count == 0)
-        return null;
-
-      if (request.Statements.Count > 1)
-      {
-        // Stable sort so equal indexes keep statement order.
-        var sorted = entry.Matches.OrderBy(x => x.Index).ToList();
-        entry.Matches.Clear();
-        entry.Matches.AddRange(sorted);
-      }
-
+      query.CollectMatches(message.RawValue, entry.Matches);
       return entry;
     }
   }

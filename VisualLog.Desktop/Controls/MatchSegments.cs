@@ -7,8 +7,8 @@ using VisualLog.Core.Search;
 
 namespace VisualLog.Desktop.Controls
 {
-  /// <summary>A piece of text that is either plain or a search match.</summary>
-  public readonly record struct TextSegment(string Text, bool IsMatch);
+  /// <summary>A piece of text that is either plain or a search match of the term <paramref name="TermIndex"/>.</summary>
+  public readonly record struct TextSegment(string Text, bool IsMatch, int TermIndex = 0);
 
   /// <summary>Splits text into plain/match segments for highlighting search results.</summary>
   public static class MatchSegments
@@ -17,8 +17,9 @@ namespace VisualLog.Desktop.Controls
 
     /// <summary>
     /// Splits <paramref name="text"/> into alternating plain and match segments.
-    /// Matches may be unsorted, overlapping (merged) or out of range (clamped/skipped);
-    /// zero-length matches are ignored.
+    /// Matches may be unsorted, overlapping or out of range (clamped/skipped); zero-length matches are ignored.
+    /// Overlapping or touching matches of the same term are merged; where matches of different
+    /// terms overlap, the one that starts first keeps the overlap.
     /// </summary>
     /// <param name="maxLeadingContext">
     /// When &gt;= 0 and the first match starts after more than this many characters,
@@ -37,7 +38,7 @@ namespace VisualLog.Desktop.Controls
       }
 
       // Clamp to the text and drop empty ranges
-      var ranges = new List<(int Start, int End)>();
+      var ranges = new List<(int Start, int End, int Term)>();
       foreach (var m in matches)
       {
         if (m.Length <= 0)
@@ -46,22 +47,35 @@ namespace VisualLog.Desktop.Controls
         var end = (int)Math.Min((long)m.Index + m.Length, text.Length);
         if (start >= text.Length || end <= start)
           continue;
-        ranges.Add((start, end));
+        ranges.Add((start, end, m.TermIndex));
       }
-      ranges.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End));
+      // List.Sort is not stable: the term decides between equal ranges
+      ranges.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start)
+        : a.End != b.End ? a.End.CompareTo(b.End)
+        : a.Term.CompareTo(b.Term));
 
-      // Merge overlapping / touching ranges
-      var merged = new List<(int Start, int End)>(ranges.Count);
-      foreach (var r in ranges)
+      var merged = new List<(int Start, int End, int Term)>(ranges.Count);
+      foreach (var range in ranges)
       {
-        if (merged.Count > 0 && r.Start <= merged[merged.Count - 1].End)
+        var r = range;
+        if (merged.Count > 0)
         {
           var last = merged[merged.Count - 1];
-          if (r.End > last.End)
-            merged[merged.Count - 1] = (last.Start, r.End);
+          if (r.Term == last.Term && r.Start <= last.End)
+          {
+            if (r.End > last.End)
+              merged[merged.Count - 1] = (last.Start, r.End, last.Term);
+            continue;
+          }
+          if (r.Start < last.End)
+          {
+            // Another term inside the previous match: only the part after it is shown
+            if (r.End <= last.End)
+              continue;
+            r = (last.End, r.End, r.Term);
+          }
         }
-        else
-          merged.Add(r);
+        merged.Add(r);
       }
 
       var index = 0;
@@ -74,7 +88,7 @@ namespace VisualLog.Desktop.Controls
             plain = Ellipsis + plain.Substring(plain.Length - maxLeadingContext);
           result.Add(new TextSegment(plain, false));
         }
-        result.Add(new TextSegment(text.Substring(r.Start, r.End - r.Start), true));
+        result.Add(new TextSegment(text.Substring(r.Start, r.End - r.Start), true, r.Term));
         index = r.End;
       }
       if (index < text.Length)
@@ -86,6 +100,12 @@ namespace VisualLog.Desktop.Controls
     /// <summary>Clears <paramref name="inlines"/> and fills it with runs for the segments.</summary>
     public static void Fill(InlineCollection inlines, IReadOnlyList<TextSegment> segments, Brush matchBackground, FontWeight? matchWeight = null)
     {
+      Fill(inlines, segments, _ => matchBackground, matchWeight);
+    }
+
+    /// <summary>Clears <paramref name="inlines"/> and fills it with runs; a match gets the background of its term.</summary>
+    public static void Fill(InlineCollection inlines, IReadOnlyList<TextSegment> segments, Func<int, Brush> matchBackground, FontWeight? matchWeight = null)
+    {
       if (inlines == null)
         throw new ArgumentNullException(nameof(inlines));
       inlines.Clear();
@@ -96,7 +116,7 @@ namespace VisualLog.Desktop.Controls
         var run = new Run(segment.Text);
         if (segment.IsMatch)
         {
-          run.Background = matchBackground;
+          run.Background = matchBackground(segment.TermIndex);
           if (matchWeight.HasValue)
             run.FontWeight = matchWeight.Value;
         }

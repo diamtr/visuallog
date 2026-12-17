@@ -144,5 +144,45 @@ namespace VisualLog.Desktop.Tests
       // No matches: no trimming
       Assert.That(Describe(MatchSegments.Split("abcdef", new MatchEntry[0], maxLeadingContext: 2)), Is.EqualTo("abcdef"));
     }
+
+    private static MatchEntry T(int index, int length, int term) => new MatchEntry { Index = index, Length = length, TermIndex = term };
+
+    private static string DescribeTerms(IReadOnlyList<TextSegment> segments) =>
+      string.Concat(segments.Select(s => s.IsMatch ? $"[{s.Text}:{s.TermIndex}]" : s.Text));
+
+    [Test]
+    public void MatchesKeepTheirTerm()
+    {
+      Assert.That(DescribeTerms(MatchSegments.Split("error at db", new[] { T(9, 2, 1), T(0, 5, 0) })),
+        Is.EqualTo("[error:0] at [db:1]"));
+    }
+
+    [Test]
+    public void TouchingMatchesOfDifferentTermsAreNotMerged()
+    {
+      Assert.That(DescribeTerms(MatchSegments.Split("abcd", new[] { T(0, 2, 0), T(2, 2, 1) })), Is.EqualTo("[ab:0][cd:1]"));
+      Assert.That(DescribeTerms(MatchSegments.Split("abcd", new[] { T(0, 2, 1), T(2, 2, 1) })), Is.EqualTo("[abcd:1]"));
+    }
+
+    [Test]
+    public void OverlapOfDifferentTermsGoesToTheEarlierMatch()
+    {
+      // abc (term 1) starts first and keeps "bc"; cde (term 0) shows only "de"
+      Assert.That(DescribeTerms(MatchSegments.Split("abcdef", new[] { T(2, 3, 0), T(0, 3, 1) })), Is.EqualTo("[abc:1][de:0]f"));
+      // Contained in an earlier match: not shown separately
+      Assert.That(DescribeTerms(MatchSegments.Split("abcdef", new[] { T(0, 5, 0), T(1, 2, 1) })), Is.EqualTo("[abcde:0]f"));
+      // Same range: the lower term wins
+      Assert.That(DescribeTerms(MatchSegments.Split("abc", new[] { T(0, 3, 2), T(0, 3, 1) })), Is.EqualTo("[abc:1]"));
+    }
+
+    [Test]
+    public void TermColorsRepeatAfterThePalette()
+    {
+      Assert.That(SearchTermColors.Slot(0), Is.EqualTo(0));
+      Assert.That(SearchTermColors.Slot(SearchTermColors.Count), Is.EqualTo(0));
+      Assert.That(SearchTermColors.Slot(SearchTermColors.Count + 2), Is.EqualTo(2));
+      Assert.That(SearchTermColors.Log(1), Is.Not.SameAs(SearchTermColors.Log(0)));
+      Assert.That(SearchTermColors.Light(0).IsFrozen, Is.True);
+    }
   }
 }

@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:root="clr-namespace:VisualLog.Desktop"
              xmlns:logmgr="clr-namespace:VisualLog.Desktop.LogManager"
+             xmlns:controls="clr-namespace:VisualLog.Desktop.Controls"
              mc:Ignorable="d"
              d:DesignHeight="34" d:DesignWidth="560"
              d:DataContext="{d:DesignInstance Type=logmgr:SearchViewModel}">
@@ -25,9 +26,9 @@
     <Border x:Name="Frame"
             Width="460"
             Style="{StaticResource SearchBoxFrame}"
-            Tag="{Binding HasRegexError}"
-            ToolTip="{Binding RegexError}"
-            ToolTipService.IsEnabled="{Binding HasRegexError}">
+            Tag="{Binding HasQueryError}"
+            ToolTip="{Binding QueryError}"
+            ToolTipService.IsEnabled="{Binding HasQueryError}">
       <DockPanel LastChildFill="True">
         <TextBlock DockPanel.Dock="Left"
                    Text="&#xE721;"
@@ -102,6 +103,7 @@
 
         <TextBox x:Name="QueryTextBox"
                  Style="{StaticResource SearchBoxTextBox}"
+                 controls:QuerySyntaxHighlight.IsEnabled="True"
                  Tag="Search in log (Ctrl+F)"
                  Text="{Binding StringToSearch, UpdateSourceTrigger=PropertyChanged}">
           <TextBox.InputBindings>

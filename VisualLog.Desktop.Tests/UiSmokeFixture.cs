@@ -279,8 +279,11 @@ namespace VisualLog.Desktop.Tests
         menu.PlacementTarget = text;
         menu.IsOpen = true;
         Pump(200);
-        Assert.That(System.Linq.Enumerable.Select(System.Linq.Enumerable.OfType<System.Windows.Controls.MenuItem>(menu.Items), x => x.Header),
-                    Is.EqualTo(new[] { "Copy", "Select all" }));
+        // Other items (search the selected text, add it to the search) may come and go: only these matter
+        var headers = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(
+          System.Linq.Enumerable.OfType<System.Windows.Controls.MenuItem>(menu.Items), x => x.Header as string));
+        Assert.That(headers, Does.Contain("Copy").And.Contain("Select all"));
+        Assert.That(headers, Does.Not.Contain("Cut").And.Not.Contain("Paste"));
         Assert.That(FindMenuItem(menu, "Copy").IsEnabled, Is.True);
         menu.IsOpen = false;
 
@@ -343,7 +346,7 @@ namespace VisualLog.Desktop.Tests
         log.Info("SearchInLog step: invalid regex");
         search.StringToSearch = "log(";
         Pump(800);
-        Assert.That(search.Status, Is.EqualTo(LogManager.SearchStatus.InvalidRegex));
+        Assert.That(search.Status, Is.EqualTo(LogManager.SearchStatus.InvalidQuery));
 
         log.Info("SearchInLog step: history");
         search.UseHistoryCommand.Execute("logging");

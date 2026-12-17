@@ -1,28 +1,53 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace VisualLog.Desktop.Search
 {
-    /// <summary>
-    /// Interaction logic for SearchVew.xaml
-    /// </summary>
-    public partial class SearchVew : UserControl
+  /// <summary>Search in opened logs on the home view.</summary>
+  public partial class SearchVew : UserControl
+  {
+    public SearchVew()
     {
-        public SearchVew()
-        {
-            InitializeComponent();
-        }
+      InitializeComponent();
+      this.PreviewKeyDown += this.SearchVew_PreviewKeyDown;
     }
+
+    private void SearchVew_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+      if (this.DataContext is not SearchViewModel vm)
+        return;
+
+      // Alt+key arrives as Key.System
+      var key = e.Key == Key.System ? e.SystemKey : e.Key;
+      if (Keyboard.Modifiers == ModifierKeys.Alt && key == Key.R)
+      {
+        vm.UseRegex = !vm.UseRegex;
+        e.Handled = true;
+      }
+      else if (Keyboard.Modifiers == ModifierKeys.Alt && key == Key.C)
+      {
+        vm.MatchCase = !vm.MatchCase;
+        e.Handled = true;
+      }
+      else if (Keyboard.Modifiers == ModifierKeys.Alt && key == Key.Down && this.QueryTextBox.IsKeyboardFocusWithin)
+      {
+        this.HistoryToggle.IsChecked = true;
+        e.Handled = true;
+      }
+      else if (key == Key.Escape && (this.HistoryToggle.IsChecked == true || this.LogsToggle.IsChecked == true))
+      {
+        this.HistoryToggle.IsChecked = false;
+        this.LogsToggle.IsChecked = false;
+        e.Handled = true;
+      }
+    }
+
+    private void HistoryItem_Click(object sender, RoutedEventArgs e)
+    {
+      this.HistoryToggle.IsChecked = false;
+      this.QueryTextBox.Focus();
+      Keyboard.Focus(this.QueryTextBox);
+    }
+  }
 }

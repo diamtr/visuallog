@@ -18,8 +18,6 @@ namespace VisualLog.Desktop.LogManager
     /// <summary>Characters kept visible after the first match when the start of the line is cut.</summary>
     public const int TrailingContext = 12;
 
-    private static readonly Brush FallbackMatchBrush = CreateFallbackBrush();
-
     private SearchEntry entry;
     // Leading context the text was built with; null - not built yet
     private int? builtLeadingContext;
@@ -51,8 +49,10 @@ namespace VisualLog.Desktop.LogManager
         return;
       this.builtLeadingContext = leadingContext;
       var segments = MatchSegments.Split(text, this.entry?.Matches, leadingContext);
-      var brush = this.TryFindResource("SearchMatchBrush") as Brush ?? FallbackMatchBrush;
-      MatchSegments.Fill(this.SearchEntryTextBlock.Inlines, segments, brush);
+      // The first term keeps the brush of the style; the other terms get their own colors
+      var firstTermBrush = this.TryFindResource("SearchMatchBrush") as Brush ?? SearchTermColors.Light(0);
+      MatchSegments.Fill(this.SearchEntryTextBlock.Inlines, segments,
+        term => SearchTermColors.Slot(term) == 0 ? firstTermBrush : SearchTermColors.Light(term));
     }
 
     /// <summary>How many characters of the line fit the row; 0 - not measured yet.</summary>
@@ -93,13 +93,6 @@ namespace VisualLog.Desktop.LogManager
       // "…" + leading context + match + some text after it fill the row
       var trailing = Math.Min(TrailingContext, text.Length - end);
       return Math.Max(0, visibleCharacters - MatchSegments.Ellipsis.Length - (end - start) - trailing);
-    }
-
-    private static Brush CreateFallbackBrush()
-    {
-      var brush = new SolidColorBrush(Color.FromRgb(0xFF, 0xE7, 0xA3));
-      brush.Freeze();
-      return brush;
     }
   }
 }

@@ -22,7 +22,8 @@ namespace VisualLog.Desktop.LogManager
     Searching,
     Found,
     NoMatches,
-    InvalidRegex,
+    /// <summary>The query has a syntax error or an invalid regex.</summary>
+    InvalidQuery,
   }
 
   /// <summary>
@@ -196,26 +197,27 @@ namespace VisualLog.Desktop.LogManager
       {
         this.status = value;
         this.OnPropertyChanged();
-        this.OnPropertyChanged(nameof(this.HasRegexError));
+        this.OnPropertyChanged(nameof(this.HasQueryError));
         this.OnPropertyChanged(nameof(this.HasResults));
         this.OnPropertyChanged(nameof(this.SummaryText));
       }
     }
     private SearchStatus status;
 
-    public bool HasRegexError => this.status == SearchStatus.InvalidRegex;
+    public bool HasQueryError => this.status == SearchStatus.InvalidQuery;
     public bool HasResults => this.SearchEntries.Count > 0;
 
-    public string RegexError
+    /// <summary>What is wrong with the query: syntax or regex error.</summary>
+    public string QueryError
     {
-      get { return this.regexError; }
+      get { return this.queryError; }
       private set
       {
-        this.regexError = value;
+        this.queryError = value;
         this.OnPropertyChanged();
       }
     }
-    private string regexError;
+    private string queryError;
 
     /// <summary>Total matches; one line may hold several.</summary>
     public int MatchCount
@@ -253,8 +255,8 @@ namespace VisualLog.Desktop.LogManager
             return "Searching…";
           case SearchStatus.NoMatches:
             return "No matches";
-          case SearchStatus.InvalidRegex:
-            return "Invalid regular expression";
+          case SearchStatus.InvalidQuery:
+            return "Invalid query";
           case SearchStatus.Found:
             var lines = this.SearchEntries.Count;
             return $"{this.matchCount:N0} {Plural(this.matchCount, "match", "matches")} in {lines:N0} {Plural(lines, "line", "lines")} · {this.ElapsedMilliseconds:N0} ms";
@@ -314,8 +316,8 @@ namespace VisualLog.Desktop.LogManager
       }
     }
 
-    // The request the current results were found with; null - no results to keep up to date
-    private SearchRequest activeRequest;
+    // The query the current results were found with; null - no results to keep up to date
+    private SearchQuery activeRequest;
     private string activeQuery;
     // Lines of the log [0, searchedLineCount) are covered by the current results
     private int searchedLineCount;
@@ -351,18 +353,20 @@ namespace VisualLog.Desktop.LogManager
         return;
       }
 
-      var statement = new TextStatement() { UseRegex = this.UseRegex, MatchCase = this.MatchCase, Text = query };
-      if (statement.RegexError != null)
+      var request = SearchQuery.Parse(query, this.UseRegex, this.MatchCase);
+      if (request.Error != null)
       {
-        log.Debug($"Search: '{query}' is not a valid regex: {statement.RegexError}");
-        this.ResetResults(SearchStatus.InvalidRegex);
-        this.RegexError = statement.RegexError;
+        log.Debug($"Search: '{query}' is not a valid query: {request.Error}");
+        this.ResetResults(SearchStatus.InvalidQuery);
+        this.QueryError = request.Error;
         return;
       }
-      this.RegexError = null;
-
-      var request = new SearchRequest();
-      request.Statements.Add(statement);
+      this.QueryError = null;
+      if (request.IsEmpty)
+      {
+        this.ResetResults(SearchStatus.Idle);
+        return;
+      }
 
       // The view model collection is read on this (UI) thread; the messages themselves are immutable
       var messages = this.LogViewModel.LogMessages.Select(x => x.Message as Message).ToArray();
@@ -400,7 +404,7 @@ namespace VisualLog.Desktop.LogManager
         this.ApplyResults(query, request, messages.Length, watch, cancellation, response, error);
     }
 
-    private void ApplyResults(string query, SearchRequest request, int searchedLines, Stopwatch watch,
+    private void ApplyResults(string query, SearchQuery request, int searchedLines, Stopwatch watch,
       CancellationTokenSource cancellation, SearchResponse response, Exception error)
     {
       if (cancellation.IsCancellationRequested)
@@ -446,7 +450,7 @@ namespace VisualLog.Desktop.LogManager
       this.searchedLineCount = 0;
       this.currentEntry = null;
       this.currentIndex = -1;
-      this.RegexError = null;
+      this.QueryError = null;
       this.SearchEntries = new ObservableCollection<SearchEntryViewModel>();
       this.SelectedEntries = null;
       this.MatchCount = 0;
@@ -604,20 +608,94 @@ namespace VisualLog.Desktop.LogManager
 
     /// <summary>
     /// Searches for a piece of text taken from the log (selection, context menu) as it is:
-    /// in regex mode its special characters are escaped. Opens the results panel.
+    /// in regex mode its special characters are escaped; quoted when it would be read as
+    /// several terms (e.g. contains " OR "). Opens the results panel.
     /// </summary>
     public async Task SearchForTextAsync(string text)
     {
       if (!IsSearchableText(text))
         return;
-      this.stringToSearch = this.UseRegex ? EscapeRegex(text) : text;
+      log.Debug($"Search: for the selected text '{text}'");
+      await this.SearchForQueryTextAsync(this.TermFor(text));
+    }
+
+    /// <summary>
+    /// The query in the box with the text taken from the log added by the operator (AND, OR, NOT),
+    /// see <see cref="SearchQuery.Combine"/>; null when the box is empty (nothing to add to: the menu
+    /// offers only the plain search then) or the text cannot be searched for.
+    /// </summary>
+    public string CombinedQueryWith(string text, QueryTokenKind op)
+    {
+      if (string.IsNullOrWhiteSpace(this.StringToSearch) || !IsSearchableText(text))
+        return null;
+      return SearchQuery.Combine(this.StringToSearch, op, this.TermFor(text));
+    }
+
+    /// <summary>Adds the text taken from the log to the query in the box (context menu: AND / OR / NOT) and searches.</summary>
+    public async Task SearchCombinedAsync(string text, QueryTokenKind op)
+    {
+      var query = this.CombinedQueryWith(text, op);
+      if (query == null)
+        return;
+      log.Debug($"Search: {op} the selected text '{text}'");
+      await this.SearchForQueryTextAsync(query);
+    }
+
+    /// <summary>The text taken from the log as one term of a query: escaped for regex, quoted if needed.</summary>
+    private string TermFor(string text)
+    {
+      return SearchQuery.QuoteIfNeeded(this.UseRegex ? EscapeRegex(text) : text);
+    }
+
+    private async Task SearchForQueryTextAsync(string query)
+    {
+      this.stringToSearch = query;
       this.OnPropertyChanged(nameof(this.StringToSearch));
       this.OnPropertyChanged(nameof(this.HasQuery));
-      log.Debug($"Search: for the selected text '{text}'");
       await this.SearchAsync();
       this.AddToHistory(this.activeQuery);
       if (this.LogViewModel != null && this.activeQuery != null)
         this.LogViewModel.State.ShowSearchPanel = true;
+    }
+
+    /// <summary>
+    /// Searches for a query given elsewhere (search in all opened logs) with its options:
+    /// puts it into the query box, searches unless these results are already shown, opens the results panel.
+    /// </summary>
+    public async Task SearchForQueryAsync(string query, bool useRegex, bool matchCase)
+    {
+      var resultsAreCurrent = this.activeRequest != null && this.activeQuery == query
+        && this.activeRequest.UseRegex == useRegex && this.activeRequest.MatchCase == matchCase
+        && this.status != SearchStatus.Searching;
+      // Fields, not properties: one search instead of one per changed option
+      this.stringToSearch = query;
+      this.useRegex = useRegex;
+      this.matchCase = matchCase;
+      this.OnPropertyChanged(nameof(this.StringToSearch));
+      this.OnPropertyChanged(nameof(this.HasQuery));
+      this.OnPropertyChanged(nameof(this.UseRegex));
+      this.OnPropertyChanged(nameof(this.MatchCase));
+      if (!resultsAreCurrent)
+      {
+        log.Debug($"Search: '{query}' given from outside of the log");
+        await this.SearchAsync();
+      }
+      this.AddToHistory(this.activeQuery);
+      if (this.LogViewModel != null && this.activeQuery != null)
+        this.LogViewModel.State.ShowSearchPanel = true;
+    }
+
+    /// <summary>Makes the result on the line current, which moves the log to it; false - no result there.</summary>
+    public bool GoToResultAt(int lineNumber)
+    {
+      var entry = this.SearchEntries.FirstOrDefault(x => x.SearchEntry?.LineNumber == lineNumber);
+      if (entry == null)
+        return false;
+      if (ReferenceEquals(entry, this.currentEntry))
+        this.ShowSerchEntryLine(entry);
+      else
+        this.CurrentEntry = entry;
+      return true;
     }
 
     /// <summary>Escapes only what has a meaning in a regex; unlike Regex.Escape keeps spaces and '#' readable.</summary>
@@ -644,6 +722,12 @@ namespace VisualLog.Desktop.LogManager
     #region History
 
     public void AddToHistory(string query)
+    {
+      AddToSharedHistory(query);
+    }
+
+    /// <summary>Puts the query on top of the recent queries of all searches.</summary>
+    public static void AddToSharedHistory(string query)
     {
       if (string.IsNullOrWhiteSpace(query))
         return;

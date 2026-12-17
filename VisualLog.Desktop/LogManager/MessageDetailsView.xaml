@@ -31,6 +31,15 @@
         <MenuItem InputGestureText="Ctrl+F"
                   Command="{x:Static logmgr:MessageDetailsView.SearchSelectionCommand}"
                   CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <MenuItem Tag="And" CommandParameter="And"
+                  Command="{x:Static logmgr:MessageDetailsView.CombineSelectionCommand}"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <MenuItem Tag="Or" CommandParameter="Or"
+                  Command="{x:Static logmgr:MessageDetailsView.CombineSelectionCommand}"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <MenuItem Tag="Not" CommandParameter="Not"
+                  Command="{x:Static logmgr:MessageDetailsView.CombineSelectionCommand}"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
         <Separator/>
         <MenuItem Header="Select all" InputGestureText="Ctrl+A"
                   Command="ApplicationCommands.SelectAll"
@@ -98,6 +107,15 @@
         <!-- Header: set when the menu opens, shows the selected text -->
         <MenuItem InputGestureText="Ctrl+F"
                   Command="{x:Static logmgr:MessageDetailsView.SearchSelectionCommand}"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <MenuItem Tag="And" CommandParameter="And"
+                  Command="{x:Static logmgr:MessageDetailsView.CombineSelectionCommand}"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <MenuItem Tag="Or" CommandParameter="Or"
+                  Command="{x:Static logmgr:MessageDetailsView.CombineSelectionCommand}"
+                  CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <MenuItem Tag="Not" CommandParameter="Not"
+                  Command="{x:Static logmgr:MessageDetailsView.CombineSelectionCommand}"
                   CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
         <Separator/>
         <MenuItem Header="Copy value" Command="{Binding CopyValueCommand}"/>

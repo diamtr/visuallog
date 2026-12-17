@@ -95,6 +95,103 @@ namespace VisualLog.Desktop.Tests
     }
 
     [Test]
+    public async Task QueryWithOperators()
+    {
+      var log = CreateLog(Lines);
+      var vm = log.SearchViewModel;
+
+      vm.StringToSearch = "timeout AND again";
+      await vm.SearchAsync();
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 4 }));
+      Assert.That(vm.SearchEntries[0].SearchEntry.Matches.Select(x => x.TermIndex), Is.EqualTo(new[] { 0, 0, 1 }));
+
+      vm.StringToSearch = "started OR connect";
+      await vm.SearchAsync();
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 1, 2 }));
+
+      vm.StringToSearch = "timeout NOT again";
+      await vm.SearchAsync();
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 2 }));
+      Assert.That(vm.MatchCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task IncompleteQueryIsAnError()
+    {
+      var log = CreateLog(Lines);
+      var vm = log.SearchViewModel;
+      vm.StringToSearch = "timeout AND";
+      await vm.SearchAsync();
+
+      Assert.That(vm.Status, Is.EqualTo(SearchStatus.InvalidQuery));
+      Assert.That(vm.QueryError, Is.EqualTo("Missing search text after AND"));
+      Assert.That(vm.SearchEntries, Is.Empty);
+    }
+
+    [Test]
+    public async Task SelectedTextIsAddedToTheQuery()
+    {
+      var log = CreateLog(Lines);
+      var vm = log.SearchViewModel;
+      vm.StringToSearch = "timeout";
+      await vm.SearchAsync();
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 2, 4 }));
+
+      Assert.That(vm.CombinedQueryWith("again", QueryTokenKind.Not), Is.EqualTo("timeout NOT again"));
+      await vm.SearchCombinedAsync("again", QueryTokenKind.Not);
+      Assert.That(vm.StringToSearch, Is.EqualTo("timeout NOT again"));
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 2 }));
+
+      await vm.SearchCombinedAsync("started", QueryTokenKind.Or);
+      Assert.That(vm.StringToSearch, Is.EqualTo("timeout NOT again OR started"));
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 1, 2 }));
+
+      // AND narrows every OR group: (timeout NOT again OR started) AND INFO
+      await vm.SearchCombinedAsync("INFO", QueryTokenKind.And);
+      Assert.That(vm.StringToSearch, Is.EqualTo("timeout NOT again AND INFO OR started AND INFO"));
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 1 }));
+      Assert.That(SearchViewModel.SharedHistory[0], Is.EqualTo(vm.StringToSearch));
+      Assert.That(log.State.ShowSearchPanel, Is.True);
+    }
+
+    [Test]
+    public void AddedTextIsEscapedAndQuoted()
+    {
+      var vm = CreateLog(Lines).SearchViewModel;
+      vm.StringToSearch = "a";
+
+      Assert.That(vm.CombinedQueryWith("(1)", QueryTokenKind.And), Is.EqualTo(@"a AND \(1\)"));
+      Assert.That(vm.CombinedQueryWith("x OR y", QueryTokenKind.And), Is.EqualTo("a AND \"x OR y\""));
+      Assert.That(vm.CombinedQueryWith("two\nlines", QueryTokenKind.And), Is.Null);
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task NothingToAddToWhenTheBoxIsEmpty(string query)
+    {
+      var vm = CreateLog(Lines).SearchViewModel;
+      vm.StringToSearch = query;
+
+      Assert.That(vm.CombinedQueryWith("x", QueryTokenKind.And), Is.Null);
+      Assert.That(vm.CombinedQueryWith("x", QueryTokenKind.Or), Is.Null);
+      Assert.That(vm.CombinedQueryWith("x", QueryTokenKind.Not), Is.Null);
+      await vm.SearchCombinedAsync("x", QueryTokenKind.Not);
+      Assert.That(vm.StringToSearch, Is.EqualTo(query), "nothing happens");
+    }
+
+    [Test]
+    public async Task SelectedTextWithOperatorIsQuoted()
+    {
+      var log = CreateLog("a OR b", "a", "b");
+      var vm = log.SearchViewModel;
+      await vm.SearchForTextAsync("a OR b");
+
+      Assert.That(vm.StringToSearch, Is.EqualTo("\"a OR b\""));
+      Assert.That(vm.SearchEntries.Select(x => x.SearchEntry.LineNumber), Is.EqualTo(new[] { 1 }));
+    }
+
+    [Test]
     public async Task InvalidRegex()
     {
       var log = CreateLog(Lines);
@@ -102,15 +199,15 @@ namespace VisualLog.Desktop.Tests
       vm.StringToSearch = "time(out";
       await vm.SearchAsync();
 
-      Assert.That(vm.Status, Is.EqualTo(SearchStatus.InvalidRegex));
-      Assert.That(vm.HasRegexError, Is.True);
-      Assert.That(vm.RegexError, Is.Not.Empty);
+      Assert.That(vm.Status, Is.EqualTo(SearchStatus.InvalidQuery));
+      Assert.That(vm.HasQueryError, Is.True);
+      Assert.That(vm.QueryError, Is.Not.Empty);
       Assert.That(vm.SearchEntries, Is.Empty);
 
       vm.StringToSearch = "time(out)";
       await vm.SearchAsync();
       Assert.That(vm.Status, Is.EqualTo(SearchStatus.Found));
-      Assert.That(vm.RegexError, Is.Null);
+      Assert.That(vm.QueryError, Is.Null);
     }
 
     [Test]

@@ -265,6 +265,36 @@ namespace VisualLog.Desktop.LogManager
       this.CopyMenuItem.IsEnabled = text != null;
       this.SearchSelectionMenuItem.IsEnabled = searchable;
       this.SearchSelectionMenuHeader.Text = searchable ? $"Search “{Shorten(text, 40)}”" : "Search selected text";
+      var search = this.actualViewModel?.SearchViewModel;
+      foreach (var item in new[] { this.AndSelectionMenuItem, this.OrSelectionMenuItem, this.NotSelectionMenuItem })
+        SetupCombineMenuItem(item, searchable ? text : null, search);
+    }
+
+    /// <summary>
+    /// A menu item that adds the selected text to the query with the operator in its Tag (And, Or, Not):
+    /// "AND “text”", the query it makes in the tooltip; hidden without searchable text.
+    /// </summary>
+    internal static void SetupCombineMenuItem(MenuItem item, string text, SearchViewModel search)
+    {
+      var op = Enum.Parse<QueryTokenKind>((string)item.Tag);
+      var query = text != null ? search?.CombinedQueryWith(text, op) : null;
+      item.Visibility = query != null ? Visibility.Visible : Visibility.Collapsed;
+      if (query == null)
+        return;
+      // TextBlock: an underscore in the selected text is not an access key
+      var header = new TextBlock();
+      header.Inlines.Add(new System.Windows.Documents.Run(op.ToString().ToUpperInvariant()) { FontWeight = FontWeights.SemiBold });
+      header.Inlines.Add(new System.Windows.Documents.Run($" “{Shorten(text, 40)}”"));
+      item.Header = header;
+      item.ToolTip = $"Search: {query}";
+    }
+
+    private void CombineSelectionMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+      if (this.contextMenuText == null || this.actualViewModel == null || sender is not MenuItem item)
+        return;
+      var op = Enum.Parse<QueryTokenKind>((string)item.Tag);
+      _ = this.actualViewModel.SearchViewModel.SearchCombinedAsync(this.contextMenuText, op);
     }
 
     private void CopyMenuItem_Click(object sender, RoutedEventArgs e)
@@ -509,8 +539,12 @@ namespace VisualLog.Desktop.LogManager
         return;
       if (!this.FollowTailCheckBox.IsChecked.GetValueOrDefault())
         return;
-      // After layout, so that the extent includes the new lines
-      this.Dispatcher.BeginInvoke(new Action(() => this.LogEditor.ScrollToEnd()), DispatcherPriority.Background);
+      // After layout, so that the extent includes the new lines. Checked again then: a jump to a line
+      // in the meantime (e.g. a search result opened from the home view) turns following off.
+      this.Dispatcher.BeginInvoke(new Action(() => {
+        if (this.FollowTailCheckBox.IsChecked.GetValueOrDefault())
+          this.LogEditor.ScrollToEnd();
+      }), DispatcherPriority.Background);
     }
 
     /// <summary>Scrolls to the line of a search result and selects its first match.</summary>

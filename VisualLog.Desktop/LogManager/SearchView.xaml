@@ -67,7 +67,7 @@
               <Style TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                 <Style.Triggers>
-                  <DataTrigger Binding="{Binding Status}" Value="InvalidRegex">
+                  <DataTrigger Binding="{Binding Status}" Value="InvalidQuery">
                     <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
                   </DataTrigger>
                   <DataTrigger Binding="{Binding Status}" Value="NoMatches">
@@ -169,7 +169,7 @@
             <Setter Property="Text" Value="&#xE721;"/>
             <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}"/>
             <Style.Triggers>
-              <DataTrigger Binding="{Binding Status}" Value="InvalidRegex">
+              <DataTrigger Binding="{Binding Status}" Value="InvalidQuery">
                 <Setter Property="Text" Value="&#xE783;"/>
                 <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
               </DataTrigger>
@@ -188,14 +188,14 @@
               <DataTrigger Binding="{Binding Status}" Value="NoMatches">
                 <Setter Property="Text" Value="No lines match the search"/>
               </DataTrigger>
-              <DataTrigger Binding="{Binding Status}" Value="InvalidRegex">
-                <Setter Property="Text" Value="The regular expression is invalid"/>
+              <DataTrigger Binding="{Binding Status}" Value="InvalidQuery">
+                <Setter Property="Text" Value="The search query is invalid"/>
               </DataTrigger>
             </Style.Triggers>
           </Style>
         </TextBlock.Style>
       </TextBlock>
-      <TextBlock Text="{Binding RegexError}"
+      <TextBlock Text="{Binding QueryError}"
                  HorizontalAlignment="Center"
                  TextAlignment="Center"
                  TextWrapping="Wrap"
@@ -204,7 +204,7 @@
                  FontFamily="{StaticResource MonoFont}"
                  FontSize="11.5"
                  Foreground="{StaticResource ErrorBrush}"
-                 Visibility="{Binding HasRegexError, Converter={StaticResource VisibilityBoolConverter}}"/>
+                 Visibility="{Binding HasQueryError, Converter={StaticResource VisibilityBoolConverter}}"/>
     </StackPanel>
   </Grid>
 </UserControl>

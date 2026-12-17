@@ -1,7 +1,9 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using VisualLog.Core.Search;
 
 namespace VisualLog.Desktop.LogManager
 {
@@ -16,10 +18,18 @@ namespace VisualLog.Desktop.LogManager
     public static readonly RoutedUICommand SearchSelectionCommand =
       new RoutedUICommand("Search selected text", nameof(SearchSelectionCommand), typeof(MessageDetailsView));
 
+    /// <summary>
+    /// Adds the selected text to the query of the log with the operator given as the parameter
+    /// ("And", "Or", "Not"; also in the Tag of the menu item) and searches.
+    /// </summary>
+    public static readonly RoutedUICommand CombineSelectionCommand =
+      new RoutedUICommand("Add selected text to the search", nameof(CombineSelectionCommand), typeof(MessageDetailsView));
+
     public MessageDetailsView()
     {
       InitializeComponent();
       this.CommandBindings.Add(new CommandBinding(SearchSelectionCommand, SearchSelection_Executed, SearchSelection_CanExecute));
+      this.CommandBindings.Add(new CommandBinding(CombineSelectionCommand, CombineSelection_Executed, CombineSelection_CanExecute));
       this.ContextMenuOpening += MessageDetailsView_ContextMenuOpening;
     }
 
@@ -71,7 +81,23 @@ namespace VisualLog.Desktop.LogManager
       e.Handled = true;
     }
 
-    /// <summary>The menu item shows the text it searches for.</summary>
+    private void CombineSelection_CanExecute(object sender, CanExecuteRoutedEventArgs e)
+    {
+      e.CanExecute = SearchableSelection(e.OriginalSource) != null && this.FindLogViewModel() != null
+        && Enum.TryParse<QueryTokenKind>(e.Parameter as string, out _);
+    }
+
+    private void CombineSelection_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+      var text = SearchableSelection(e.OriginalSource);
+      var logViewModel = this.FindLogViewModel();
+      if (text == null || logViewModel == null || !Enum.TryParse<QueryTokenKind>(e.Parameter as string, out var op))
+        return;
+      _ = logViewModel.SearchViewModel.SearchCombinedAsync(text, op);
+      e.Handled = true;
+    }
+
+    /// <summary>The menu items show the text they search for (and the query they make).</summary>
     private void MessageDetailsView_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
       // The menu that opens: of the nearest element under the mouse that has one
@@ -87,6 +113,10 @@ namespace VisualLog.Desktop.LogManager
         {
           // TextBlock: an underscore in the selected text is not an access key
           menuItem.Header = new TextBlock { Text = text != null ? $"Search “{LogView.Shorten(text, 40)}”" : "Search selected text" };
+        }
+        else if (item is MenuItem combineItem && combineItem.Command == CombineSelectionCommand)
+        {
+          LogView.SetupCombineMenuItem(combineItem, text, this.FindLogViewModel()?.SearchViewModel);
         }
       }
     }

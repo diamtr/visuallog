@@ -116,12 +116,12 @@ namespace VisualLog.Desktop.LogManager
     }
   }
 
-  /// <summary>Marks the search matches in the visible lines; the matches of the current result stand out.</summary>
+  /// <summary>
+  /// Marks the search matches in the visible lines, each term in its own color
+  /// (<see cref="Controls.SearchTermColors"/>); the matches of the current result stand out.
+  /// </summary>
   internal sealed class SearchMatchRenderer : IBackgroundRenderer
   {
-    private static readonly Brush MatchBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x90, 0xFF, 0xD5, 0x4F)));
-    private static readonly Brush CurrentMatchBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xD0, 0xFF, 0x9E, 0x2C)));
-
     private readonly Func<IList<SearchEntryViewModel>> entries;
     private readonly Func<SearchEntry> currentEntry;
 
@@ -141,34 +141,36 @@ namespace VisualLog.Desktop.LogManager
       if (entries == null || entries.Count == 0 || !textView.VisualLinesValid)
         return;
       var current = this.currentEntry();
-      var matches = new BackgroundGeometryBuilder { AlignToWholePixels = true, CornerRadius = 2 };
-      var currentMatches = new BackgroundGeometryBuilder { AlignToWholePixels = true, CornerRadius = 2 };
-      var any = false;
+      // One geometry per palette slot: [slot] - other results, [slot + count] - the current one
+      var count = Controls.SearchTermColors.Count;
+      var builders = new BackgroundGeometryBuilder[count * 2];
       foreach (var visualLine in textView.VisualLines)
       {
         var line = visualLine.FirstDocumentLine;
         var entry = FindByLine(entries, line.LineNumber);
         if (entry == null)
           continue;
-        var builder = current != null && current.LineNumber == entry.LineNumber ? currentMatches : matches;
+        var isCurrent = current != null && current.LineNumber == entry.LineNumber;
         foreach (var match in entry.Matches)
         {
           var start = Math.Clamp(match.Index, 0, line.Length);
           var length = Math.Clamp(match.Length, 0, line.Length - start);
           if (length == 0)
             continue;
+          var slot = Controls.SearchTermColors.Slot(match.TermIndex) + (isCurrent ? count : 0);
+          var builder = builders[slot] ??= new BackgroundGeometryBuilder { AlignToWholePixels = true, CornerRadius = 2 };
           builder.AddSegment(textView, new TextSegment { StartOffset = line.Offset + start, Length = length });
-          any = true;
         }
       }
-      if (!any)
-        return;
-      var geometry = matches.CreateGeometry();
-      if (geometry != null)
-        drawingContext.DrawGeometry(MatchBrush, null, geometry);
-      geometry = currentMatches.CreateGeometry();
-      if (geometry != null)
-        drawingContext.DrawGeometry(CurrentMatchBrush, null, geometry);
+      // Other results first, so that the current one is drawn over them
+      for (var slot = 0; slot < builders.Length; slot++)
+      {
+        var geometry = builders[slot]?.CreateGeometry();
+        if (geometry == null)
+          continue;
+        var brush = slot < count ? Controls.SearchTermColors.Log(slot) : Controls.SearchTermColors.Current(slot - count);
+        drawingContext.DrawGeometry(brush, null, geometry);
+      }
     }
 
     /// <summary>Binary search by the line number; the results are kept in the order of the lines.</summary>
@@ -189,12 +191,6 @@ namespace VisualLog.Desktop.LogManager
           high = middle - 1;
       }
       return null;
-    }
-
-    private static Brush Freeze(Brush brush)
-    {
-      brush.Freeze();
-      return brush;
     }
   }
 }

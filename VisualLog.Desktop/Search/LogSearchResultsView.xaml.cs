@@ -1,28 +1,27 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using VisualLog.Desktop.LogManager;
 
 namespace VisualLog.Desktop.Search
 {
-    /// <summary>
-    /// Interaction logic for LogSearchResultsView.xaml
-    /// </summary>
-    public partial class LogSearchResultsView : UserControl
+  /// <summary>Found lines of one log in the search in opened logs.</summary>
+  public partial class LogSearchResultsView : UserControl
+  {
+    public LogSearchResultsView()
     {
-        public LogSearchResultsView()
-        {
-            InitializeComponent();
-        }
+      InitializeComponent();
     }
+
+    private void EntriesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+      // Only a double click on a row, not on the scrollbar
+      var item = ItemsControl.ContainerFromElement(this.EntriesList, e.OriginalSource as DependencyObject) as ListViewItem;
+      if (item?.DataContext is SearchEntryViewModel entry && this.DataContext is LogSearchResultsViewModel vm)
+      {
+        vm.OpenEntryCommand.Execute(entry);
+        e.Handled = true;
+      }
+    }
+  }
 }

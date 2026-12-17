@@ -1,7 +1,6 @@
 ﻿using NUnit.Framework;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.RegularExpressions;
 using VisualLog.Core.Search;
 
 namespace VisualLog.Core.Test
@@ -18,8 +17,7 @@ namespace VisualLog.Core.Test
       var log = new Log(path);
       log.Read();
 
-      var request = new SearchRequest();
-      request.Statements.Add(new TextStatement() { Text = "test" });
+      var request = SearchQuery.Parse("test");
       var results = SearchEngine.Search(log, request);
       Assert.That(results, Is.Not.Null);
       Assert.That(results.Entries, Is.Not.Null);
@@ -60,8 +58,7 @@ namespace VisualLog.Core.Test
       var log = new Log(path);
       log.Read();
 
-      var request = new SearchRequest();
-      request.Statements.Add(new TextStatement() { Text = "test", RegexOptions = RegexOptions.IgnoreCase });
+      var request = SearchQuery.Parse("test", matchCase: false);
       var results = SearchEngine.Search(log, request);
 
       Assert.That(results, Is.Not.Null);

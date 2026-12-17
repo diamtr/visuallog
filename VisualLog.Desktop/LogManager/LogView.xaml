@@ -157,6 +157,10 @@
                     <TextBlock x:Name="SearchSelectionMenuHeader" Text="Search"/>
                   </MenuItem.Header>
                 </MenuItem>
+                <!-- Add the selected text to the query in the box; headers and tooltips are set on opening -->
+                <MenuItem x:Name="AndSelectionMenuItem" Tag="And" Click="CombineSelectionMenuItem_Click"/>
+                <MenuItem x:Name="OrSelectionMenuItem" Tag="Or" Click="CombineSelectionMenuItem_Click"/>
+                <MenuItem x:Name="NotSelectionMenuItem" Tag="Not" Click="CombineSelectionMenuItem_Click"/>
                 <Separator/>
                 <MenuItem Header="Select all" InputGestureText="Ctrl+A" Click="SelectAllMenuItem_Click"/>
               </ContextMenu>

@@ -208,6 +208,12 @@ namespace VisualLog.Desktop
 
     private void OnLogShowRequested(LogViewModel logToShow)
     {
+      this.ShowLog(logToShow);
+    }
+
+    /// <summary>Switches to the log view with the log active.</summary>
+    public void ShowLog(LogViewModel logToShow)
+    {
       this.LogManagerViewModel.ActiveLog = logToShow;
       this.SetAsActive(this.LogManagerViewModel);
     }
